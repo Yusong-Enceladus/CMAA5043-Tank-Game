@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tank Game</title>
+</head>
+<body>
+    <canvas id="gameCanvas" width="800" height="600" style="background-color: lightgray; border: 1px solid black;"></canvas>
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        let tankX = 100;
+        let tankY = 100;
+
+        const keys = { w: false, a: false, s: false, d: false };
+        const bullets = [];
+
+        // Enemy targets
+        const enemies = [];
+        const explosions = [];
+        let score = 0;
+
+        // Spawn initial enemies
+        function spawnEnemy() {
+            enemies.push({
+                x: 200 + Math.random() * 550,
+                y: 50 + Math.random() * 500,
+                size: 30
+            });
+        }
+        for (let i = 0; i < 5; i++) {
+            spawnEnemy();
+        }
+
+        document.addEventListener('keydown', (e) => {
+            const k = e.key.toLowerCase();
+            if (k in keys) keys[k] = true;
+            if (e.key === ' ' && !e.repeat) {
+                e.preventDefault();
+                bullets.push({
+                    x: tankX + 35,
+                    y: tankY - 15,
+                    velocityX: 15,
+                    velocityY: 0
+                });
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            const k = e.key.toLowerCase();
+            if (k in keys) keys[k] = false;
+        });
+
+        function updateGame() {
+            if (keys.w) tankY -= 5;
+            if (keys.s) tankY += 5;
+            if (keys.a) tankX -= 5;
+            if (keys.d) tankX += 5;
+
+            // Assignment No.1 Fix: clamp tank within canvas boundaries
+            // Tank size is 40x40, centered at (tankX, tankY)
+            const halfSize = 20;
+            if (tankX < halfSize) tankX = halfSize;
+            if (tankX > canvas.width - halfSize) tankX = canvas.width - halfSize;
+            if (tankY < halfSize) tankY = halfSize;
+            if (tankY > canvas.height - halfSize) tankY = canvas.height - halfSize;
+
+            // Update bullets
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                bullets[i].x += bullets[i].velocityX;
+                bullets[i].y += bullets[i].velocityY;
+                if (bullets[i].x > canvas.width || bullets[i].x < 0 ||
+                    bullets[i].y > canvas.height || bullets[i].y < 0) {
+                    bullets.splice(i, 1);
+                }
+            }
+
+            // Check bullet-enemy collisions
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                for (let j = enemies.length - 1; j >= 0; j--) {
+                    const dx = bullets[i].x - enemies[j].x;
+                    const dy = bullets[i].y - enemies[j].y;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+                    if (dist < enemies[j].size / 2 + 4) {
+                        // Create explosion at enemy position
+                        explosions.push({
+                            x: enemies[j].x,
+                            y: enemies[j].y,
+                            radius: 5,
+                            maxRadius: 30,
+                            alpha: 1.0
+                        });
+                        enemies.splice(j, 1);
+                        bullets.splice(i, 1);
+                        score += 10;
+                        // Spawn a new enemy
+                        spawnEnemy();
+                        break;
+                    }
+                }
+            }
+
+            // Update explosions
+            for (let i = explosions.length - 1; i >= 0; i--) {
+                explosions[i].radius += 2;
+                explosions[i].alpha -= 0.05;
+                if (explosions[i].alpha <= 0) {
+                    explosions.splice(i, 1);
+                }
+            }
+        }
+
+        function drawTank(ctx, x, y) {
+            // Tank body - green rectangle 40x20, centered at (x, y)
+            ctx.fillStyle = 'green';
+            ctx.fillRect(x - 20, y - 10, 40, 20);
+
+            // Turret - dark green rectangle 30x10, centered on top of body
+            ctx.fillStyle = 'darkgreen';
+            ctx.fillRect(x - 15, y - 20, 30, 10);
+
+            // Gun barrel - thin black line extending from turret
+            ctx.strokeStyle = 'black';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(x + 15, y - 15);
+            ctx.lineTo(x + 35, y - 15);
+            ctx.stroke();
+        }
+
+        function drawEnemies() {
+            for (const enemy of enemies) {
+                // Red diamond-shaped target
+                ctx.fillStyle = 'red';
+                ctx.beginPath();
+                ctx.moveTo(enemy.x, enemy.y - enemy.size / 2);
+                ctx.lineTo(enemy.x + enemy.size / 2, enemy.y);
+                ctx.lineTo(enemy.x, enemy.y + enemy.size / 2);
+                ctx.lineTo(enemy.x - enemy.size / 2, enemy.y);
+                ctx.closePath();
+                ctx.fill();
+
+                // Target crosshair
+                ctx.strokeStyle = 'darkred';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(enemy.x, enemy.y, enemy.size / 3, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+        }
+
+        function drawExplosions() {
+            for (const exp of explosions) {
+                ctx.beginPath();
+                ctx.arc(exp.x, exp.y, exp.radius, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(255, 165, 0, ${exp.alpha})`;
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(exp.x, exp.y, exp.radius * 0.6, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(255, 255, 0, ${exp.alpha})`;
+                ctx.fill();
+            }
+        }
+
+        function drawHUD() {
+            ctx.fillStyle = 'black';
+            ctx.font = '20px Arial';
+            ctx.fillText('Score: ' + score, 10, 30);
+            ctx.font = '14px Arial';
+            ctx.fillText('WASD to move | SPACE to shoot', 10, canvas.height - 15);
+        }
+
+        function gameLoop() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            updateGame();
+
+            // Draw enemies
+            drawEnemies();
+
+            // Draw bullets
+            for (const bullet of bullets) {
+                ctx.beginPath();
+                ctx.arc(bullet.x, bullet.y, 4, 0, Math.PI * 2);
+                ctx.fillStyle = 'yellow';
+                ctx.fill();
+                ctx.strokeStyle = 'orange';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+            }
+
+            // Draw explosions
+            drawExplosions();
+
+            // Draw tank
+            drawTank(ctx, tankX, tankY);
+
+            // Draw HUD
+            drawHUD();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        gameLoop();
+    </script>
+</body>
+</html>
